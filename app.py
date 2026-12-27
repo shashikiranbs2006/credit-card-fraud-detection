@@ -251,16 +251,21 @@ div[data-testid="stNumberInput"] label {
 """, unsafe_allow_html=True)
 
 
-# ── Load model ──
+# ── Load model, preprocessor & config ──
 @st.cache_resource
-def load_model():
-    with open('models/xgboost_model.pkl', 'rb') as f:
+def load_artifacts():
+    with open('models/final_model.pkl', 'rb') as f:
         model = pickle.load(f)
-    with open('models/model_config.json', 'r') as f:
+    with open('models/preprocessor.pkl', 'rb') as f:
+        preprocessor = pickle.load(f)
+    with open('models/model_config.json', 'r', encoding='utf-8') as f:
         config = json.load(f)
-    return model, config['threshold']
+    return model, preprocessor, config
 
-model, threshold = load_model()
+model, preprocessor, config = load_artifacts()
+threshold = config['threshold']
+test_res = config['test_results_final']
+ds_stats = config['dataset']
 
 
 # ── Sidebar ──
@@ -270,11 +275,12 @@ with st.sidebar:
     page = st.radio("", ["Overview", "Predict", "Model Insights"], label_visibility="collapsed")
 
     st.markdown("---")
-    st.markdown("""
+    st.markdown(f"""
     <div style="font-family:'JetBrains Mono',monospace; font-size:0.68rem; color:#333348; line-height:2;">
-        MODEL &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; XGBoost<br>
-        THRESHOLD &nbsp; 0.95<br>
-        AUC-ROC &nbsp;&nbsp;&nbsp; 0.9760<br>
+        MODEL &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; {config['model_name']}<br>
+        THRESHOLD &nbsp; {threshold:.2f}<br>
+        TEST PR-AUC {test_res['pr_auc']:.4f}<br>
+        TEST ROC-AUC {test_res['roc_auc']:.4f}<br>
         DATASET &nbsp;&nbsp;&nbsp;&nbsp; ULB / Kaggle
     </div>
     """, unsafe_allow_html=True)
@@ -299,83 +305,99 @@ if page == "Overview":
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown("""
+    st.markdown(f"""
     <div class="metric-grid">
         <div class="metric-card">
-            <div class="metric-label">Total Transactions</div>
-            <div class="metric-value">284,807</div>
+            <div class="metric-label">Clean Transactions</div>
+            <div class="metric-value">{ds_stats['clean_rows']:,}</div>
         </div>
         <div class="metric-card">
             <div class="metric-label">Fraud Cases</div>
-            <div class="metric-value accent">492</div>
+            <div class="metric-value accent">{ds_stats['clean_fraud']:,}</div>
         </div>
         <div class="metric-card">
             <div class="metric-label">Fraud Rate</div>
-            <div class="metric-value dim">0.17%</div>
+            <div class="metric-value dim">{ds_stats['fraud_rate_pct']:.2f}%</div>
         </div>
         <div class="metric-card">
-            <div class="metric-label">Model AUC-ROC</div>
-            <div class="metric-value">0.9760</div>
+            <div class="metric-label">Test PR-AUC / ROC-AUC</div>
+            <div class="metric-value">{test_res['pr_auc']:.4f} / {test_res['roc_auc']:.4f}</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
 
     st.markdown('<div class="section-header">The Problem</div>', unsafe_allow_html=True)
-    st.markdown("""
+    st.markdown(f"""
     <div class="info-block">
-        Banks process millions of transactions every day. Fraud is rare — only 0.17% of all transactions —
+        Banks process millions of transactions every day. Fraud is rare — only {ds_stats['fraud_rate_pct']:.2f}% of deduplicated transactions —
         but every missed case results in direct financial loss. Traditional rule-based systems fail to catch
         complex fraud patterns that evolve over time. This system uses machine learning to learn those patterns
-        from 284,807 historical labeled transactions and score new transactions in real time.
+        from {ds_stats['clean_rows']:,} deduplicated historical transactions ({ds_stats['duplicates_removed']:,} exact duplicates removed before splitting).
         <br><br>
-        The core challenge is class imbalance: with 99.83% legitimate transactions, a naive model that always
-        predicts legitimate achieves 99.83% accuracy while catching zero fraud. This system addresses that
-        using SMOTE oversampling and threshold tuning, evaluated on Recall and AUC-ROC — not accuracy.
+        The core challenge is extreme class imbalance: a naive model that always predicts legitimate achieves over 99.8% accuracy
+        while catching zero fraud. This system addresses that using leakage-free preprocessing, SMOTE/class-weight training,
+        and cost-based threshold tuning on a dedicated validation set, evaluated on Precision, Recall, F1, PR-AUC, ROC-AUC, and Confusion Matrix.
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="section-header">Model Comparison</div>', unsafe_allow_html=True)
-    st.markdown("""
+    st.markdown('<div class="section-header">Validation Model Comparison (t = 0.50)</div>', unsafe_allow_html=True)
+    val_rows_html = ""
+    for m_name, m_vals in config['val_results_default_050'].items():
+        is_winner = (m_name == config['model_name'])
+        row_cls = ' class="winner"' if is_winner else ''
+        badge = ' <span class="badge">Selected</span>' if is_winner else ''
+        val_rows_html += (
+            f'<tr{row_cls}>'
+            f'<td>{m_name}{badge}</td>'
+            f'<td>{m_vals["precision"]:.4f}</td>'
+            f'<td>{m_vals["recall"]:.4f}</td>'
+            f'<td>{m_vals["f1"]:.4f}</td>'
+            f'<td>{m_vals["pr_auc"]:.4f}</td>'
+            f'<td>{m_vals["roc_auc"]:.4f}</td>'
+            f'<td>{m_vals["confusion_matrix"]}</td>'
+            f'</tr>'
+        )
+    st.markdown(f"""
     <table class="model-table">
         <thead>
             <tr>
-                <th>Model</th><th>Precision</th><th>Recall</th><th>F1 Score</th><th>AUC-ROC</th>
+                <th>Model</th><th>Precision</th><th>Recall</th><th>F1</th><th>PR-AUC</th><th>ROC-AUC</th><th>CM [[TN,FP],[FN,TP]]</th>
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td>Logistic Regression</td>
-                <td>0.06</td><td>0.92</td><td>0.11</td><td>0.9698</td>
-            </tr>
-            <tr>
-                <td>Random Forest</td>
-                <td>0.81</td><td>0.81</td><td>0.81</td><td>0.9688</td>
-            </tr>
-            <tr class="winner">
-                <td>XGBoost <span class="badge">Selected</span></td>
-                <td>0.81</td><td>0.82</td><td>0.81</td><td>0.9760</td>
-            </tr>
+            {val_rows_html}
         </tbody>
     </table>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="section-header">System Architecture</div>', unsafe_allow_html=True)
-    st.markdown("""
+    st.markdown('<div class="section-header">Final Held-Out Test Result</div>', unsafe_allow_html=True)
+    st.markdown(f"""
     <div class="info-block">
-        <strong style="color:#ffffff;">Data Layer</strong> — 284,807 transactions from ULB Kaggle dataset.
-        Amount and Time scaled using StandardScaler. V1–V28 are PCA-transformed anonymized features provided by the issuing bank.
+        <strong style="color:#ffffff;">{config['model_name']} @ threshold {threshold:.2f}</strong> —
+        Precision: <strong style="color:#ffffff;">{test_res['precision']:.4f}</strong> &nbsp;|&nbsp;
+        Recall: <strong style="color:#ffffff;">{test_res['recall']:.4f}</strong> &nbsp;|&nbsp;
+        F1: <strong style="color:#ffffff;">{test_res['f1']:.4f}</strong> &nbsp;|&nbsp;
+        PR-AUC: <strong style="color:#ffffff;">{test_res['pr_auc']:.4f}</strong> &nbsp;|&nbsp;
+        ROC-AUC: <strong style="color:#ffffff;">{test_res['roc_auc']:.4f}</strong> &nbsp;|&nbsp;
+        Confusion Matrix: <strong style="color:#ffffff;">{test_res['confusion_matrix']}</strong>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown('<div class="section-header">System Architecture (Leakage-Free)</div>', unsafe_allow_html=True)
+    st.markdown(f"""
+    <div class="info-block">
+        <strong style="color:#ffffff;">Data & Deduplication</strong> — {ds_stats['raw_rows']:,} raw rows checked for exact duplicates;
+        {ds_stats['duplicates_removed']:,} duplicates removed prior to splitting, leaving {ds_stats['clean_rows']:,} unique transactions.
         <br><br>
-        <strong style="color:#ffffff;">Preprocessing</strong> — 80/20 train-test split with stratification.
-        SMOTE applied exclusively on training data to generate synthetic fraud samples and balance class distribution.
+        <strong style="color:#ffffff;">Stratified 60/20/20 Split</strong> — Split into Train ({ds_stats['train_rows']:,}), Validation ({ds_stats['val_rows']:,}),
+        and Test ({ds_stats['test_rows']:,}) before any scaling or resampling, with 0 duplicate overlap across splits.
         <br><br>
-        <strong style="color:#ffffff;">Model Training</strong> — Three models trained and benchmarked: Logistic Regression (baseline),
-        Random Forest (ensemble), XGBoost (gradient boosted trees). XGBoost selected on highest AUC-ROC.
+        <strong style="color:#ffffff;">Preprocessing & CV</strong> — StandardScaler on Amount & Time and SMOTE are wrapped in an
+        <code>imblearn.pipeline.Pipeline</code> so 5-fold Stratified CV fits scalers and SMOTE strictly on training folds.
         <br><br>
-        <strong style="color:#ffffff;">Threshold Tuning</strong> — Default threshold 0.5 yielded Precision of 0.35.
-        Tuning to 0.95 improved Precision to 0.81 with Recall held at 0.82.
-        <br><br>
-        <strong style="color:#ffffff;">Explainability</strong> — SHAP applied to every prediction.
-        Each transaction gets a feature-level breakdown showing which inputs drove the fraud score.
+        <strong style="color:#ffffff;">Cost-Based Threshold Tuning</strong> — Threshold tuned on Validation using
+        Cost = FN &times; {config['cost_fn']:.0f} + FP &times; {config['cost_fp']:.0f}, selecting threshold {threshold:.2f}.
+        Test set evaluated once at the end.
     </div>
     """, unsafe_allow_html=True)
 
@@ -443,19 +465,20 @@ elif page == "Predict":
         predict_btn = st.button("Run Prediction", use_container_width=True)
 
     if predict_btn:
-        amount_scaled = (amount - 88.35) / 250.12
-        time_scaled   = (time_val - 94813.86) / 47488.15
+        raw_df = pd.DataFrame([{
+            "V1": v1, "V2": v2, "V3": v3, "V4": v4, "V5": v5,
+            "V6": v6, "V7": v7, "V8": v8, "V9": v9, "V10": v10,
+            "V11": v11, "V12": v12, "V13": v13, "V14": v14, "V15": v15,
+            "V16": v16, "V17": v17, "V18": v18, "V19": v19, "V20": v20,
+            "V21": v21, "V22": v22, "V23": v23, "V24": v24, "V25": v25,
+            "V26": v26, "V27": v27, "V28": v28,
+            "Amount": amount, "Time": time_val,
+        }])
+        features = preprocessor.transform(raw_df)
+        feature_names = config['feature_names']
+        features_df = pd.DataFrame(features, columns=feature_names)
 
-        features = np.array([[
-            v1, v2, v3, v4, v5, v6, v7, v8, v9, v10,
-            v11, v12, v13, v14, v15, v16, v17, v18, v19, v20,
-            v21, v22, v23, v24, v25, v26, v27, v28,
-            amount_scaled, time_scaled
-        ]])
-        feature_names = [f'V{i}' for i in range(1, 29)] + ['Amount_scaled', 'Time_scaled']
-        features_df   = pd.DataFrame(features, columns=feature_names)
-
-        proba      = model.predict_proba(features)[0][1]
+        proba = float(model.predict_proba(features)[0][1])
         prediction = int(proba >= threshold)
 
         st.markdown("---")
@@ -553,20 +576,18 @@ elif page == "Model Insights":
     st.markdown('<p style="font-family:\'JetBrains Mono\',monospace;font-size:0.75rem;color:#444460;margin-bottom:1rem;">Each dot = one transaction. Red = high feature value. Blue = low. X-axis = direction of impact on prediction.</p>', unsafe_allow_html=True)
     st.image("plot_shap_dot.png", use_column_width=True)
 
+    val_tuned = config['val_selected_tuned']
+    val_default = config['val_results_default_050'][config['model_name']]
     st.markdown('<div class="section-header">Key Findings</div>', unsafe_allow_html=True)
-    st.markdown("""
+    st.markdown(f"""
     <div class="info-block">
-        <strong style="color:#ffffff;">Feature Importance</strong> — V14, V12, V10, and V4 are the four most influential features.
-        Very negative values of V14 strongly indicate fraud — consistent across the entire test set.<br><br>
-        <strong style="color:#ffffff;">Threshold Tuning Impact</strong> — Moving from threshold 0.5 to 0.95
-        improved Precision from 0.35 to 0.81 while Recall dropped only from 0.87 to 0.82.
-        Significantly fewer false alarms in production.<br><br>
-        <strong style="color:#ffffff;">SMOTE Contribution</strong> — Without SMOTE, the model trained on raw imbalanced data
-        learned to almost always predict legitimate. After SMOTE, balanced 50-50 training gave the model
-        sufficient fraud examples to learn meaningful patterns.<br><br>
-        <strong style="color:#ffffff;">Model Selection</strong> — XGBoost outperforms both alternatives on AUC-ROC (0.9760 vs 0.9698 and 0.9688).
-        Sequential boosting — correcting errors from previous trees — makes it particularly effective
-        on imbalanced tabular classification.
+        <strong style="color:#ffffff;">Model Selection</strong> — {config['model_name']} achieved the highest Validation PR-AUC
+        ({val_default['pr_auc']:.4f}, ROC-AUC {val_default['roc_auc']:.4f}) among Logistic Regression, XGBoost (Class Weights), and XGBoost (SMOTE).<br><br>
+        <strong style="color:#ffffff;">Cost-Based Threshold Tuning</strong> — Minimizing Validation Cost (FN={config['cost_fn']:.0f}, FP={config['cost_fp']:.0f})
+        shifted the threshold from 0.50 to {threshold:.2f}, moving Validation Precision from {val_default['precision']:.4f} to {val_tuned['precision']:.4f}
+        and Recall from {val_default['recall']:.4f} to {val_tuned['recall']:.4f} (Validation cost {val_default['total_cost']:.0f} &rarr; {val_tuned['total_cost']:.0f}).<br><br>
+        <strong style="color:#ffffff;">Held-Out Test Result (Run Once)</strong> — Precision={test_res['precision']:.4f}, Recall={test_res['recall']:.4f},
+        F1={test_res['f1']:.4f}, PR-AUC={test_res['pr_auc']:.4f}, ROC-AUC={test_res['roc_auc']:.4f}, CM={test_res['confusion_matrix']}.
     </div>
     """, unsafe_allow_html=True)
 

@@ -1,1 +1,239 @@
-{"threshold": 0.95}
+{
+  "model_name": "XGBoost (Class Weights)",
+  "threshold": 0.65,
+  "cost_fn": 100.0,
+  "cost_fp": 5.0,
+  "feature_names": [
+    "V1",
+    "V2",
+    "V3",
+    "V4",
+    "V5",
+    "V6",
+    "V7",
+    "V8",
+    "V9",
+    "V10",
+    "V11",
+    "V12",
+    "V13",
+    "V14",
+    "V15",
+    "V16",
+    "V17",
+    "V18",
+    "V19",
+    "V20",
+    "V21",
+    "V22",
+    "V23",
+    "V24",
+    "V25",
+    "V26",
+    "V27",
+    "V28",
+    "Amount_scaled",
+    "Time_scaled"
+  ],
+  "dataset": {
+    "raw_rows": 284807,
+    "raw_fraud": 492,
+    "duplicates_removed": 1081,
+    "duplicates_fraud": 19,
+    "duplicates_legit": 1062,
+    "clean_rows": 283726,
+    "clean_fraud": 473,
+    "fraud_rate_pct": 0.1667,
+    "train_rows": 170235,
+    "train_fraud": 284,
+    "val_rows": 56745,
+    "val_fraud": 94,
+    "test_rows": 56746,
+    "test_fraud": 95,
+    "cross_split_overlaps": {
+      "train_vs_val": 0,
+      "train_vs_test": 0,
+      "val_vs_test": 0
+    }
+  },
+  "cv_results": {
+    "Logistic Regression": {
+      "precision": 0.05314309346567411,
+      "recall": 0.9049295774647887,
+      "f1": 0.100390625,
+      "pr_auc": 0.7242354944197117,
+      "roc_auc": 0.9805493646428826,
+      "confusion_matrix": [
+        [
+          165372,
+          4579
+        ],
+        [
+          27,
+          257
+        ]
+      ],
+      "tn": 165372,
+      "fp": 4579,
+      "fn": 27,
+      "tp": 257,
+      "total_cost": 25595.0
+    },
+    "XGBoost (Class Weights)": {
+      "precision": 0.8220640569395018,
+      "recall": 0.8133802816901409,
+      "f1": 0.8176991150442477,
+      "pr_auc": 0.7959710898497456,
+      "roc_auc": 0.9779208729674443,
+      "confusion_matrix": [
+        [
+          169901,
+          50
+        ],
+        [
+          53,
+          231
+        ]
+      ],
+      "tn": 169901,
+      "fp": 50,
+      "fn": 53,
+      "tp": 231,
+      "total_cost": 5550.0
+    },
+    "XGBoost (SMOTE)": {
+      "precision": 0.43933823529411764,
+      "recall": 0.8415492957746479,
+      "f1": 0.5772946859903382,
+      "pr_auc": 0.8021555454541794,
+      "roc_auc": 0.9785534082276076,
+      "confusion_matrix": [
+        [
+          169646,
+          305
+        ],
+        [
+          45,
+          239
+        ]
+      ],
+      "tn": 169646,
+      "fp": 305,
+      "fn": 45,
+      "tp": 239,
+      "total_cost": 6025.0
+    }
+  },
+  "val_results_default_050": {
+    "Logistic Regression": {
+      "precision": 0.05383153894870171,
+      "recall": 0.9042553191489362,
+      "f1": 0.10161386730424388,
+      "pr_auc": 0.7868262715721102,
+      "roc_auc": 0.978839080792174,
+      "confusion_matrix": [
+        [
+          55157,
+          1494
+        ],
+        [
+          9,
+          85
+        ]
+      ],
+      "tn": 55157,
+      "fp": 1494,
+      "fn": 9,
+      "tp": 85,
+      "total_cost": 8370.0
+    },
+    "XGBoost (Class Weights)": {
+      "precision": 0.826530612244898,
+      "recall": 0.8617021276595744,
+      "f1": 0.84375,
+      "pr_auc": 0.8766723439385372,
+      "roc_auc": 0.9723989398320512,
+      "confusion_matrix": [
+        [
+          56634,
+          17
+        ],
+        [
+          13,
+          81
+        ]
+      ],
+      "tn": 56634,
+      "fp": 17,
+      "fn": 13,
+      "tp": 81,
+      "total_cost": 1385.0
+    },
+    "XGBoost (SMOTE)": {
+      "precision": 0.39805825242718446,
+      "recall": 0.8723404255319149,
+      "f1": 0.5466666666666666,
+      "pr_auc": 0.8596927021473982,
+      "roc_auc": 0.9709982396885448,
+      "confusion_matrix": [
+        [
+          56527,
+          124
+        ],
+        [
+          12,
+          82
+        ]
+      ],
+      "tn": 56527,
+      "fp": 124,
+      "fn": 12,
+      "tp": 82,
+      "total_cost": 1820.0
+    }
+  },
+  "val_selected_tuned": {
+    "precision": 0.8901098901098901,
+    "recall": 0.8617021276595744,
+    "f1": 0.8756756756756757,
+    "pr_auc": 0.8766723439385372,
+    "roc_auc": 0.9723989398320512,
+    "confusion_matrix": [
+      [
+        56641,
+        10
+      ],
+      [
+        13,
+        81
+      ]
+    ],
+    "tn": 56641,
+    "fp": 10,
+    "fn": 13,
+    "tp": 81,
+    "total_cost": 1350.0
+  },
+  "test_results_final": {
+    "precision": 0.935064935064935,
+    "recall": 0.7578947368421053,
+    "f1": 0.8372093023255814,
+    "pr_auc": 0.7990913825198311,
+    "roc_auc": 0.9656044534913213,
+    "confusion_matrix": [
+      [
+        56646,
+        5
+      ],
+      [
+        23,
+        72
+      ]
+    ],
+    "tn": 56646,
+    "fp": 5,
+    "fn": 23,
+    "tp": 72,
+    "total_cost": 2325.0
+  }
+}
